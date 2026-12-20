@@ -48,12 +48,35 @@ def norm(s: str) -> str:
     return "".join(c for c in s if unicodedata.category(c) != "Mn").lower().strip()
 
 
+HEADERS = {
+    "User-Agent": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                   "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"),
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "es-PR,es;q=0.9,en;q=0.8",
+    "Referer": "https://www.google.com/",
+}
+
+
+def download(url: str) -> str:
+    """Try to look like a real Chrome browser (some sites block scripts)."""
+    errors = []
+    try:  # best option: copies Chrome's network fingerprint
+        from curl_cffi import requests as cffi
+        r = cffi.get(url, impersonate="chrome", timeout=30, headers={"Accept-Language": HEADERS["Accept-Language"]})
+        if r.status_code == 200:
+            return r.text
+        errors.append(f"curl_cffi: HTTP {r.status_code}")
+    except Exception as e:  # not installed or failed
+        errors.append(f"curl_cffi: {e}")
+    r = requests.get(url, timeout=30, headers=HEADERS)
+    if r.status_code == 200:
+        return r.text
+    raise RuntimeError(f"No se pudo descargar la pagina (HTTP {r.status_code}). Intentos: {errors}")
+
+
 def fetch_lines(url: str = URL, html: str | None = None) -> list[str]:
     if html is None:
-        r = requests.get(url, timeout=30,
-                         headers={"User-Agent": "Mozilla/5.0 (personal market-dates widget)"})
-        r.raise_for_status()
-        html = r.text
+        html = download(url)
     soup = BeautifulSoup(html, "html.parser")
     # Keep the Google Maps link: swap each "oprime aquí" link for [[url]]
     for a in soup.find_all("a", href=True):
