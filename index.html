@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Mercado Familiar</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<style>
+:root{--bg:#F5F8F2;--ink:#12200F;--soft:#4A5A45;--green:#1C6B33;--onGreen:#fff;--card:#fff;--line:#C9D6C3;--warn:#8A4B00}
+@media (prefers-color-scheme:dark){:root{--bg:#0F1A0D;--ink:#F1F6EE;--soft:#B5C4AF;--green:#7FD18F;--onGreen:#0F1A0D;--card:#172613;--line:#2E4528;--warn:#FFC36B}}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:"Atkinson Hyperlegible",Verdana,Arial,sans-serif;line-height:1.35}
+main{max-width:760px;margin:0 auto;padding:max(20px,env(safe-area-inset-top)) 24px 32px}
+h1{font-size:clamp(22px,4vw,30px);margin:0 0 20px;color:var(--soft);font-weight:400}
+.next{background:var(--card);border:3px solid var(--green);border-radius:20px;padding:28px}
+.when{font-size:clamp(34px,8vw,58px);font-weight:700;line-height:1.1;margin:0;text-transform:capitalize}
+.hoy{display:inline-block;background:var(--green);color:var(--onGreen);font-weight:700;font-size:26px;padding:4px 16px;border-radius:10px;margin-bottom:12px}
+.hora{font-size:clamp(28px,6vw,44px);margin:14px 0 4px}
+.lugar{font-size:clamp(24px,5vw,34px);margin:0}
+.nota{font-size:24px;color:var(--soft);margin:14px 0 0}
+.btn{display:block;margin-top:24px;background:var(--green);color:var(--onGreen);font-size:30px;font-weight:700;text-align:center;text-decoration:none;padding:20px;border-radius:14px}
+.btn:focus-visible{outline:4px solid var(--ink);outline-offset:3px}
+h2{font-size:28px;margin:36px 0 8px}
+.later{border-top:2px solid var(--line);padding:14px 0;font-size:clamp(22px,4.5vw,30px)}
+.later b{text-transform:capitalize}
+.later span{display:block;color:var(--soft);font-size:0.85em}
+.empty{background:var(--card);border:3px solid var(--line);border-radius:20px;padding:28px;font-size:clamp(26px,5.5vw,38px)}
+.empty p{margin:0 0 12px}.empty .small{font-size:24px;color:var(--soft)}
+.foot{margin-top:28px;font-size:20px;color:var(--soft)}
+.stale{color:var(--warn);font-weight:700}
+</style>
+</head>
+<body>
+<main>
+  <h1 id="titulo">Mercado Familiar</h1>
+  <div id="app" aria-live="polite"><div class="empty"><p>Cargando…</p></div></div>
+  <p class="foot" id="foot"></p>
+</main>
+<script>
+(function(){
+  var app=document.getElementById('app'), foot=document.getElementById('foot');
+  function parse(iso){var p=iso.split('-');return new Date(+p[0],+p[1]-1,+p[2]);}
+  function fmt(d,o){return new Intl.DateTimeFormat('es-PR',o).format(d);}
+  function hora(h){ // "7:00am – 1:00pm" / "7:00a – 1:00p" -> "7:00 a.m. – 1:00 p.m."
+    return (h||'').replace(/(\d)\s*([ap])m?\b/gi,function(_,n,x){return n+' '+x.toLowerCase()+'.m.';});
+  }
+  function esc(s){var d=document.createElement('div');d.textContent=s==null?'':s;return d.innerHTML;}
+  function render(data){
+    document.getElementById('titulo').textContent='Mercado Familiar en '+data.municipio;
+    var today=new Date();today.setHours(0,0,0,0);
+    var ev=(data.events||[]).filter(function(e){return parse(e.date)>=today;});
+    if(!ev.length){
+      app.innerHTML='<div class="empty"><p>No hay mercado programado en '+esc(data.municipio)+' por ahora.</p><p class="small">Esta pantalla se actualiza sola todos los días.</p></div>';
+    }else{
+      var n=ev[0], d=parse(n.date), isToday=d.getTime()===today.getTime();
+      var h=(isToday?'<span class="hoy">HOY</span>':'')+
+        '<p class="when">'+esc(fmt(d,{weekday:'long',day:'numeric',month:'long'}))+'</p>'+
+        '<p class="hora">'+esc(hora(n.hora))+'</p>'+
+        '<p class="lugar">'+esc(n.lugar)+'</p>'+
+        (n.nota?'<p class="nota">'+esc(n.nota)+'</p>':'')+
+        (n.mapa?'<a class="btn" href="'+esc(n.mapa)+'" target="_blank" rel="noopener">Cómo llegar</a>':'');
+      var out='<div class="next">'+h+'</div>';
+      if(ev.length>1){
+        out+='<h2>Después</h2>';
+        ev.slice(1,5).forEach(function(e){
+          out+='<div class="later"><b>'+esc(fmt(parse(e.date),{weekday:'long',day:'numeric',month:'long'}))+'</b><span>'+esc(hora(e.hora))+' · '+esc(e.lugar)+'</span></div>';
+        });
+      }
+      app.innerHTML=out;
+    }
+    var chk=new Date(data.checked), days=(Date.now()-chk)/864e5;
+    foot.innerHTML='Revisado el '+esc(fmt(chk,{day:'numeric',month:'long'}))+
+      (days>3?' <span class="stale">· La información puede estar desactualizada.</span>':'');
+  }
+  function load(){
+    fetch('mercado.json?'+Date.now()).then(function(r){if(!r.ok)throw 0;return r.json();}).then(render)
+    .catch(function(){app.innerHTML='<div class="empty"><p>No se pudo cargar la información.</p><p class="small">Verifique la conexión a internet.</p></div>';});
+  }
+  load(); setInterval(load,30*60*1000);
+})();
+</script>
+</body>
+</html>
